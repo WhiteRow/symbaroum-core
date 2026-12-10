@@ -1,0 +1,25 @@
+{
+  "ROSCORE": {
+    "Settings": {
+      "Currency": {
+        "Name": "Ruins of Symbaroum currency",
+        "Hint": "Use thalers, shillings, and ortegs. Platinum and electrum already held are kept. Changing this setting requires a reload."
+      },
+      "Debug": {
+        "Name": "Debug logging",
+        "Hint": "Show Symbaroum: Core debug messages in this browser's developer console."
+      }
+    },
+    "Currency": {
+      "gp": { "Label": "Thaler", "Abbreviation": "th" },
+      "sp": { "Label": "Shilling", "Abbreviation": "sh" },
+      "cp": { "Label": "Orteg", "Abbreviation": "or" }
+    },
+    "Compatibility": {
+      "Unsupported": "Currency integration is disabled. It targets Foundry 14 and dnd5e 6.1.2 or a later 6.1 patch.",
+      "LegacyModule": "Currency integration is disabled because the original ros5e module is active.",
+      "NoLibWrapper": "Currency integration is disabled because libWrapper is not available.",
+      "CurrencySetupFailed": "Could not initialize the currency integration."
+    }
+  }
+}

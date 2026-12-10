@@ -1,31 +1,29 @@
 {
-    "id": "symbaroum-core",
+    "id": "ros-core",
     "title": "Symbaroum: Core",
     "description": "Core mechanics for Ruins of Symbaroum",
     "version": "0.1.0",
-    "styles": [
-        {
-          "src": "/css/app.css"
-        }
-    ],
-    "esmodules": ["/src/app.js"],
+    "esmodules": ["dist/main.js"],
     "languages": [
         {
           "lang": "en",
           "name": "English",
-          "path": "lang/en.json",
-          "flags": {}
+          "path": "lang/en.json"
+        },
+        {
+          "lang": "ru",
+          "name": "Русский",
+          "path": "lang/ru.json"
         }
       ],
-      "authors": [
+    "authors": [
         {
-          "name": "WhiteRow",
-          "flags": {}
+          "name": "WhiteRow"
         }
       ],
     "compatibility": {
-        "verified": "14",
-        "minimum": "14"
+        "minimum": "14.367",
+        "maximum": "14"
     },
     "relationships": {
         "systems": [
@@ -33,16 +31,20 @@
                 "id": "dnd5e",
                 "type": "system",
                 "compatibility": {
-                "minimum": "5.2.4",
-                "verified": "5.2.4"
+                    "minimum": "6.1.2"
                 }
             }
         ],
         "requires": [
             {
                 "id": "lib-wrapper",
-                "type": "module"
-            },
+                "type": "module",
+                "compatibility": {
+                    "minimum": "1.13.5.1"
+                }
+            }
+        ],
+        "recommends": [
             {
                 "id": "tidy5e-sheet",
                 "type": "module"
