@@ -1,0 +1,52 @@
+{
+    "id": "symbaroum-core",
+    "title": "Symbaroum: Core",
+    "description": "Core mechanics for Ruins of Symbaroum",
+    "version": "0.1.0",
+    "styles": [
+        {
+          "src": "/css/app.css"
+        }
+    ],
+    "esmodules": ["/src/app.js"],
+    "languages": [
+        {
+          "lang": "en",
+          "name": "English",
+          "path": "lang/en.json",
+          "flags": {}
+        }
+      ],
+      "authors": [
+        {
+          "name": "WhiteRow",
+          "flags": {}
+        }
+      ],
+    "compatibility": {
+        "verified": "14",
+        "minimum": "14"
+    },
+    "relationships": {
+        "systems": [
+            {
+                "id": "dnd5e",
+                "type": "system",
+                "compatibility": {
+                "minimum": "5.2.4",
+                "verified": "5.2.4"
+                }
+            }
+        ],
+        "requires": [
+            {
+                "id": "lib-wrapper",
+                "type": "module"
+            },
+            {
+                "id": "tidy5e-sheet",
+                "type": "module"
+            }
+        ]
+    }
+  }
