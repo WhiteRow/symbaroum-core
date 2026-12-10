@@ -1,24 +1,54 @@
-import { getCurrencyCompatibilityIssue } from "./core/compatibility";
+import { getDnd5eCompatibilityIssue } from "./core/compatibility";
 import { LIB_WRAPPER_ID, MODULE_ID } from "./core/constants";
 import { logger } from "./core/logger";
 import { isEnabled, registerSettings, SETTINGS } from "./core/settings";
+import { installDnd5eCorruption } from "./integrations/dnd5e/corruption";
+import { installCorruptionActivities } from "./integrations/dnd5e/corruption-activities";
 import { installDnd5eCurrency } from "./integrations/dnd5e/currency";
+import { installDnd5eResting } from "./integrations/dnd5e/resting";
 
 Hooks.once("init", registerSettings);
 
 let currencyActive = false;
+let corruptionActive = false;
+let corruptionActivitiesActive = false;
+let restingActive = false;
 
 Hooks.once("setup", () => {
-  if (!isEnabled(SETTINGS.currency)) return;
-
-  const issue = getCurrencyCompatibilityIssue();
+  const currencyEnabled = isEnabled(SETTINGS.currency);
+  const corruptionEnabled = isEnabled(SETTINGS.corruption);
+  const restingEnabled = isEnabled(SETTINGS.resting);
+  const issue = getDnd5eCompatibilityIssue();
   if (issue) {
-    logger.warn(game.i18n.localize(issue), { foundry: game.version, system: game.system.version });
+    if (currencyEnabled || corruptionEnabled || restingEnabled) {
+      logger.warn(game.i18n.localize(issue), { foundry: game.version, system: game.system.version });
+    }
     return;
   }
 
-  const wrapper = typeof libWrapper === "undefined" ? undefined : libWrapper;
-  if (!game.modules.get(LIB_WRAPPER_ID)?.active || typeof wrapper?.register !== "function") {
+  const wrapper = typeof libWrapper !== "undefined" && game.modules.get(LIB_WRAPPER_ID)?.active
+    && typeof libWrapper?.register === "function" ? libWrapper : undefined;
+  try {
+    corruptionActivitiesActive = installCorruptionActivities(corruptionEnabled, wrapper);
+  } catch (error) {
+    logger.warn(game.i18n.localize("ROSCORE.Compatibility.CorruptionActivitiesSetupFailed"), error);
+  }
+
+  if (corruptionEnabled) {
+    installDnd5eCorruption();
+    corruptionActive = true;
+  }
+  if (restingEnabled) {
+    try {
+      restingActive = Boolean(wrapper && installDnd5eResting(wrapper, corruptionEnabled));
+      if (!restingActive) logger.warn(game.i18n.localize("ROSCORE.Compatibility.RestingSetupFailed"));
+    } catch (error) {
+      logger.warn(game.i18n.localize("ROSCORE.Compatibility.RestingSetupFailed"), error);
+    }
+  }
+  if (!currencyEnabled) return;
+
+  if (!wrapper) {
     logger.warn(game.i18n.localize("ROSCORE.Compatibility.NoLibWrapper"));
     return;
   }
@@ -38,5 +68,8 @@ Hooks.once("ready", () => {
     dnd5e: game.system.version,
     libWrapper: game.modules.get(LIB_WRAPPER_ID)?.version,
     currencyActive,
+    corruptionActive,
+    corruptionActivitiesActive,
+    restingActive,
   });
 });

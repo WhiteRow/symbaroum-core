@@ -5,6 +5,14 @@
         "Name": "Ruins of Symbaroum currency",
         "Hint": "Use thalers, shillings, and ortegs. Platinum and electrum already held are kept. Changing this setting requires a reload."
       },
+      "Corruption": {
+        "Name": "Ruins of Symbaroum corruption",
+        "Hint": "Show the corruption tracker and enable corruption costs for activities. Disabling it keeps saved values. Changing this setting requires a reload."
+      },
+      "Resting": {
+        "Name": "Ruins of Symbaroum resting",
+        "Hint": "Use Ruins of Symbaroum rest rules and enable extended rests. Changing this setting requires a reload."
+      },
       "Debug": {
         "Name": "Debug logging",
         "Hint": "Show Symbaroum: Core debug messages in this browser's developer console."
@@ -15,11 +23,68 @@
       "sp": { "Label": "Shilling", "Abbreviation": "sh" },
       "cp": { "Label": "Orteg", "Abbreviation": "or" }
     },
+    "Corruption": {
+      "Title": "Corruption",
+      "Sheet": "Corruption: {total} / {threshold}",
+      "Details": "Temporary: {temporary}; permanent: {permanent}; total: {total}; threshold: {threshold}. Stage: {stage}.",
+      "Stage": {
+        "none": "No permanent corruption",
+        "stricken": "Blight-stricken",
+        "marked": "Blight-marked",
+        "overwhelmed": "Thoroughly corrupt"
+      },
+      "Fields": {
+        "temporary": "Temporary corruption",
+        "permanent": "Permanent corruption",
+        "thresholdBonus": "Threshold modifier",
+        "thresholdOverride": "Base threshold override"
+      },
+      "Automatic": "Automatic",
+      "Save": "Save",
+      "Close": "Close",
+      "Check": "Make a corruption check: roll a d20. On {target} or lower, consult the Marks of Corruption table.",
+      "Overwhelmed": "Permanent corruption has exceeded the threshold. The GM decides how to handle the transformation.",
+      "Invalid": "Use whole numbers. Corruption cannot be negative, and a base threshold override must be at least 2.",
+      "SaveFailed": "Could not open or save the corruption tracker.",
+      "Activity": {
+        "Label": "Ruins of Symbaroum corruption",
+        "temporary": "Gain temporary corruption",
+        "permanent": "Gain permanent corruption",
+        "spell": "Spell corruption",
+        "Disabled": "Corruption is disabled in this world.",
+        "SingerSave": "Charisma saving throw, DC {dc}; on failure, gain 1 permanent corruption.",
+        "Favor": "Favor spell",
+        "Unfavor": "Unfavor spell",
+        "FavoredLimit": "You have reached the limit for favored spells of this kind."
+      }
+    },
+    "Rest": {
+      "Short": "Short Rest",
+      "ShortHint": "One hour of light activity. You can choose how to spend your Hit Dice.",
+      "Long": "Long Rest",
+      "LongHint": "Eight hours, including six hours of sleep. You regain some hit points without spending a Hit Die and can spend dice for additional recovery.",
+      "Extended": "Extended Rest",
+      "ExtendedHint": "At least 24 hours in safety. Recover all hit points and Hit Dice.",
+      "ExtendedAbbreviation": "ER",
+      "HitDie": "Hit Die",
+      "Heal": "Roll a Hit Die to heal",
+      "Cleanse": "Spend a Hit Die on corruption",
+      "Confirm": "Complete Rest",
+      "Summary": "Hit points regained: {recoveredHP}. Hit Dice spent: {spentDice}; regained: {recoveredDice}.",
+      "CorruptionSummary": "Temporary corruption removed: {removedCorruption}.",
+      "Roll": "Healing roll: {total}.",
+      "RollFailed": "Could not roll the Hit Die.",
+      "RestFailed": "Could not complete the rest. Check your available Hit Dice and try again.",
+      "ChatFailed": "Could not add the rest summary to chat.",
+      "NativeExtended": "{name} completed an extended rest."
+    },
     "Compatibility": {
-      "Unsupported": "Currency integration is disabled. It targets Foundry 14 and dnd5e 6.1.2 or a later 6.1 patch.",
-      "LegacyModule": "Currency integration is disabled because the original ros5e module is active.",
+      "Unsupported": "RoS Core integrations are disabled. They target Foundry 14 and dnd5e 6.1.2 or a later 6.1 patch.",
+      "LegacyModule": "RoS Core integrations are disabled because the original ros5e module is active.",
       "NoLibWrapper": "Currency integration is disabled because libWrapper is not available.",
-      "CurrencySetupFailed": "Could not initialize the currency integration."
+      "CurrencySetupFailed": "Could not initialize the currency integration.",
+      "CorruptionActivitiesSetupFailed": "Could not initialize the corruption activity integration.",
+      "RestingSetupFailed": "Could not initialize Ruins of Symbaroum resting."
     }
   }
 }

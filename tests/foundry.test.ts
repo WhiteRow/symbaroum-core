@@ -7,9 +7,9 @@ import type { CurrencyWrapper } from "../src/integrations/dnd5e/currency";
 
 type Render = (app: unknown, element: HTMLElement) => void;
 
-async function setup({ enabled = true, debug = false, legacy = false, version = "6.1.2",
+async function setup({ enabled = true, corruption = false, resting = false, debug = false, legacy = false, version = "6.1.2",
   language = en, wrapperAvailable = true, wrapperError }: {
-  enabled?: boolean; debug?: boolean; legacy?: boolean; version?: string;
+  enabled?: boolean; corruption?: boolean; resting?: boolean; debug?: boolean; legacy?: boolean; version?: string;
   language?: typeof en; wrapperAvailable?: boolean; wrapperError?: Error;
 } = {}) {
   vi.resetModules();
@@ -30,7 +30,10 @@ async function setup({ enabled = true, debug = false, legacy = false, version = 
   const register = vi.fn();
   const registerWrapper = vi.fn<CurrencyWrapper["register"]>().mockReturnValue(0);
   if (wrapperError) registerWrapper.mockImplementation(() => { throw wrapperError; });
-  const get = vi.fn((_namespace: string, key: string) => key === "currency.enabled" ? enabled : debug);
+  const settings: Record<string, boolean> = {
+    "currency.enabled": enabled, "corruption.enabled": corruption, "resting.enabled": resting, debug,
+  };
+  const get = vi.fn((_namespace: string, key: string) => settings[key]);
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const log = vi.spyOn(console, "debug").mockImplementation(() => {});
   const localize = (key: string) =>
@@ -38,7 +41,14 @@ async function setup({ enabled = true, debug = false, legacy = false, version = 
     ?? key;
   vi.stubGlobal("game", { release: { generation: 14 }, version: "14.371", system: { id: "dnd5e", version },
     modules, settings: { register, get }, i18n: { localize } });
-  vi.stubGlobal("CONFIG", { DND5E: { currencies } });
+  const activityConsumptionTypes = {};
+  const restTypes = {
+    short: { duration: { normal: 60 } },
+    long: { duration: { normal: 480 }, recoverHitDice: true, recoverHitPoints: true, recoverPeriods: ["lr", "sr"] },
+  };
+  const limitedUsePeriods = {};
+  vi.stubGlobal("CONFIG", { DND5E: { currencies, activityConsumptionTypes, restTypes, limitedUsePeriods },
+    Dice: { BasicRoll: class {} } });
   vi.stubGlobal("Hooks", { once: vi.fn((name, hook) => lifecycle.set(name, hook)),
     on: vi.fn((name, hook) => renders.set(name, hook)) });
   vi.stubGlobal("libWrapper", wrapperAvailable ? { register: registerWrapper } : undefined);
@@ -51,7 +61,7 @@ async function setup({ enabled = true, debug = false, legacy = false, version = 
   expect(registerWrapper).not.toHaveBeenCalled();
   lifecycle.get("setup")?.();
   lifecycle.get("ready")?.();
-  return { currencies, renders, register, registerWrapper, warn, log };
+  return { currencies, activityConsumptionTypes, restTypes, limitedUsePeriods, renders, register, registerWrapper, warn, log };
 }
 
 function form(html: string): HTMLFormElement {
@@ -75,6 +85,35 @@ describe("Foundry lifecycle", () => {
     expect(register).toHaveBeenCalledWith(manifest.id, "migrationVersion",
       expect.objectContaining({ scope: "world", config: false, default: 0 }));
     expect(log).toHaveBeenCalledWith("[ros-core] ready", expect.objectContaining({ currencyActive: true }));
+  });
+
+  it("can register the corruption UI independently of the currency feature", async () => {
+    const { register, registerWrapper, renders, log, activityConsumptionTypes } = await setup({
+      enabled: false, corruption: true, debug: true,
+    });
+    expect(register).toHaveBeenCalledWith(manifest.id, "corruption.enabled",
+      expect.objectContaining({ scope: "world", default: true, requiresReload: true }));
+    expect(registerWrapper).toHaveBeenCalledExactlyOnceWith(
+      manifest.id, "dnd5e.documents.Item5e.prototype.prepareEmbeddedDocuments", expect.any(Function), "WRAPPER");
+    expect(activityConsumptionTypes).toHaveProperty("rosCorruption");
+    expect([...renders.keys()].filter(name => name.startsWith("render")))
+      .toEqual(["renderCharacterActorSheet", "renderNPCActorSheet"]);
+    expect(log).toHaveBeenCalledWith("[ros-core] ready",
+      expect.objectContaining({ currencyActive: false, corruptionActive: true, corruptionActivitiesActive: true }));
+  });
+
+  it("can enable RoS rests independently; disabling the setting leaves native rest configuration untouched", async () => {
+    const disabled = await setup({ enabled: false });
+    expect(disabled.restTypes.long.recoverHitDice).toBe(true);
+    expect(disabled.restTypes).not.toHaveProperty("extended");
+    const active = await setup({ enabled: false, resting: true, debug: true });
+    expect(active.register).toHaveBeenCalledWith(manifest.id, "resting.enabled",
+      expect.objectContaining({ scope: "world", default: true, requiresReload: true }));
+    expect(active.restTypes.long.recoverHitDice).toBe(false);
+    expect(active.restTypes).toHaveProperty("extended.recoverPeriods", ["er", "lr", "sr"]);
+    expect(active.limitedUsePeriods).toHaveProperty("er");
+    expect(active.log).toHaveBeenCalledWith("[ros-core] ready",
+      expect.objectContaining({ restingActive: true, corruptionActive: false }));
   });
 
   it.each([[en, "Thaler", "th"], [ru, "Талер", "тал."]] as const)(
