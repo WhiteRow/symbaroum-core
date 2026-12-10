@@ -19,7 +19,7 @@ async function listFiles(directory) {
 }
 
 const paths = new Set([
-  "module.json", "LICENSE", "README.md",
+  "module.json", "LICENSE", "README.md", "docs/corruption.md", "docs/resting.md",
   ...await listFiles("dist"),
   ...manifest.esmodules,
   ...(manifest.styles ?? []),
