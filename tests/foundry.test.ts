@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import en from "../lang/en.json";
+import ru from "../lang/ru.json";
+import manifest from "../module.json";
+import type { CurrencyWrapper } from "../src/integrations/dnd5e/currency";
+
+type Render = (app: unknown, element: HTMLElement) => void;
+
+async function setup({ enabled = true, debug = false, legacy = false, version = "6.1.2",
+  language = en, wrapperAvailable = true, wrapperError }: {
+  enabled?: boolean; debug?: boolean; legacy?: boolean; version?: string;
+  language?: typeof en; wrapperAvailable?: boolean; wrapperError?: Error;
+} = {}) {
+  vi.resetModules();
+  const lifecycle = new Map<string, () => void>();
+  const renders = new Map<string, Render>();
+  const currencies = {
+    gp: { label: "Gold", abbreviation: "gp", conversion: 1, icon: "gold.webp" },
+    sp: { label: "Silver", abbreviation: "sp", conversion: 10 },
+    cp: { label: "Copper", abbreviation: "cp", conversion: 100 },
+    pp: { label: "Platinum", abbreviation: "pp", conversion: 0.1 },
+    ep: { label: "Electrum", abbreviation: "ep", conversion: 2 },
+  };
+  const modules = new Map([
+    ["ros-core", { active: true, version: "0.1.0" }],
+    ["lib-wrapper", { active: true, version: "1.13.5.1" }],
+    ["ros5e", { active: legacy }],
+  ]);
+  const register = vi.fn();
+  const registerWrapper = vi.fn<CurrencyWrapper["register"]>().mockReturnValue(0);
+  if (wrapperError) registerWrapper.mockImplementation(() => { throw wrapperError; });
+  const get = vi.fn((_namespace: string, key: string) => key === "currency.enabled" ? enabled : debug);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const log = vi.spyOn(console, "debug").mockImplementation(() => {});
+  const localize = (key: string) =>
+    key.split(".").reduce<unknown>((object, part) => (object as Record<string, unknown> | undefined)?.[part], language)
+    ?? key;
+  vi.stubGlobal("game", { release: { generation: 14 }, version: "14.371", system: { id: "dnd5e", version },
+    modules, settings: { register, get }, i18n: { localize } });
+  vi.stubGlobal("CONFIG", { DND5E: { currencies } });
+  vi.stubGlobal("Hooks", { once: vi.fn((name, hook) => lifecycle.set(name, hook)),
+    on: vi.fn((name, hook) => renders.set(name, hook)) });
+  vi.stubGlobal("libWrapper", wrapperAvailable ? { register: registerWrapper } : undefined);
+
+  await import("../src/main");
+  expect([...lifecycle.keys()]).toEqual(["init", "setup", "ready"]);
+  expect(get).not.toHaveBeenCalled();
+  lifecycle.get("init")?.();
+  expect(get).not.toHaveBeenCalled();
+  expect(registerWrapper).not.toHaveBeenCalled();
+  lifecycle.get("setup")?.();
+  lifecycle.get("ready")?.();
+  return { currencies, renders, register, registerWrapper, warn, log };
+}
+
+function form(html: string): HTMLFormElement {
+  const element = document.createElement("form");
+  element.innerHTML = html;
+  return element;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Foundry lifecycle", () => {
+  it("uses the same manifest ID to register settings, and enables debug per client", async () => {
+    const { register, log } = await setup({ debug: true });
+    expect(register).toHaveBeenCalledWith(manifest.id, "currency.enabled",
+      expect.objectContaining({ scope: "world", default: true, requiresReload: true }));
+    expect(register).toHaveBeenCalledWith(manifest.id, "debug",
+      expect.objectContaining({ scope: "client", default: false }));
+    expect(register).toHaveBeenCalledWith(manifest.id, "migrationVersion",
+      expect.objectContaining({ scope: "world", config: false, default: 0 }));
+    expect(log).toHaveBeenCalledWith("[ros-core] ready", expect.objectContaining({ currencyActive: true }));
+  });
+
+  it.each([[en, "Thaler", "th"], [ru, "Талер", "тал."]] as const)(
+    "localizes configuration and preserves native denomination keys and icons", async (language, label, abbreviation) => {
+      const { currencies, log } = await setup({ language });
+      expect(Object.keys(currencies)).toEqual(["gp", "sp", "cp", "pp", "ep"]);
+      expect(currencies.gp).toEqual({ label, abbreviation, conversion: 1, icon: "gold.webp" });
+      expect(currencies.sp).toEqual({
+        label: language.ROSCORE.Currency.sp.Label, abbreviation: language.ROSCORE.Currency.sp.Abbreviation,
+        conversion: 10,
+      });
+      expect(currencies.cp).toEqual({
+        label: language.ROSCORE.Currency.cp.Label, abbreviation: language.ROSCORE.Currency.cp.Abbreviation,
+        conversion: 100,
+      });
+      expect(currencies.pp.label).toBe("Platinum");
+      expect(currencies.ep.label).toBe("Electrum");
+      expect(log).not.toHaveBeenCalled();
+    });
+
+  it.each([
+    [{ enabled: false }, false], [{ legacy: true }, true], [{ version: "6.2.0" }, true],
+    [{ wrapperAvailable: false }, true],
+  ] as const)("does not overrule native behavior with %j", async (options, warning) => {
+    const { currencies, registerWrapper, renders, warn } = await setup(options);
+    expect(currencies.gp.label).toBe("Gold");
+    expect(registerWrapper).not.toHaveBeenCalled();
+    expect(renders.size).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(warning ? 1 : 0);
+  });
+
+  it("leaves native labels and sheets alone if libWrapper cannot wrap the conversion", async () => {
+    const wrapperError = new Error("Missing target");
+    const { currencies, renders, warn } = await setup({ wrapperError });
+    expect(currencies.gp.label).toBe("Gold");
+    expect(renders.size).toBe(0);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `[ros-core] ${en.ROSCORE.Compatibility.CurrencySetupFailed}`, wrapperError);
+  });
+});
+
+describe("dnd5e integration", () => {
+  it.each(["CharacterActorSheet", "NPCActorSheet", "ItemSheet5e"])(
+    "keeps non-zero legacy coins editable and excludes zero fields from %s form submissions", async sheet => {
+      const { renders } = await setup();
+      const root = form(`
+        <label><input name="system.currency.pp" value="0"></label>
+        <label><input name="system.currency.ep" value="3"></label>
+        <label><input name="system.currency.gp" value="2"></label>`);
+      renders.get(`render${sheet}`)?.({}, root);
+      expect(Object.fromEntries(new FormData(root))).toEqual({ "system.currency.ep": "3", "system.currency.gp": "2" });
+    });
+
+  it.each(["gp", "ep", "pp"])("limits item prices without changing the saved %s denomination", async selected => {
+    const { renders } = await setup();
+    const stockDenominations = ["pp", "gp", "ep", "sp", "cp"];
+    const root = form(`<select name="system.price.denomination">${
+      stockDenominations.map(key =>
+        `<option value="${key}"${key === selected ? " selected" : ""}>${key}</option>`).join("")
+    }</select>`);
+    renders.get("renderItemSheet5e")?.({}, root);
+    const select = root.querySelector("select")!;
+    expect(select.value).toBe(selected);
+    expect(Array.from(select.options, option => option.value)).toEqual(
+      stockDenominations.filter(key => key === selected || (key !== "pp" && key !== "ep")));
+  });
+
+  it("leaves a non-zero denomination available in the transfer dialog", async () => {
+    const { renders } = await setup();
+    const root = form(`<label><input name="amount.pp"></label><label><input name="amount.ep"></label>`);
+    renders.get("renderCurrencyManager")?.({ document: { system: { currency: { pp: 2, ep: 0 } } } }, root);
+    expect(Object.fromEntries(new FormData(root))).toEqual({ "amount.pp": "" });
+  });
+
+  it("wraps native conversion and only exchanges the three RoS coins", async () => {
+    const { registerWrapper } = await setup();
+    expect(registerWrapper).toHaveBeenCalledExactlyOnceWith(
+      manifest.id, "dnd5e.applications.CurrencyManager.convertCurrency", expect.any(Function), "MIXED");
+    const wrapper = registerWrapper.mock.calls[0]![2];
+    const original = vi.fn().mockResolvedValue({});
+    const update = vi.fn();
+    await wrapper(original, { system: { currency: { pp: 2, ep: 1, cp: 999 } }, update });
+    expect(original).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      "system.currency.gp": 9, "system.currency.sp": 9, "system.currency.cp": 9,
+    });
+    const noWallet = { system: {}, update };
+    await wrapper(original, noWallet);
+    expect(original).toHaveBeenCalledExactlyOnceWith(noWallet);
+  });
+});
