@@ -1,8 +1,8 @@
 import { LEGACY_MODULE_ID, MODULE_ID } from "../../core/constants";
-import { notifyCorruptionChange } from "../../features/corruption/application";
+import { reportCorruptionChange } from "../../features/corruption/check";
 import type { CorruptionState } from "../../features/corruption/calculations";
 import {
-  counterPath, describeCorruptionChange, getCorruption, prepareCorruptionChanges, withCorruptionActorLock,
+  counterPath, describeCorruptionChange, getCorruption, hasEarthBound, prepareCorruptionChanges, withCorruptionActorLock,
   type CorruptionActor,
 } from "../../features/corruption/service";
 import { getFavoredLimit, getSpellCost } from "../../features/corruption/spell-cost";
@@ -70,6 +70,7 @@ interface Updates {
   rolls: RollResult[];
 }
 interface MessageConfig {
+  rollMode?: string;
   data?: { system?: { deltas?: ActorDeltas } };
 }
 interface ActorDeltas {
@@ -128,7 +129,7 @@ function canFavor(item: Item, actor: ActivityActor): boolean {
     && item.getFlag(MODULE_ID, "notFavorable") !== true && oldFlag(item, LEGACY_MODULE_ID, "notFavorable") !== true;
 }
 
-function isFreeLegacyCast(item: Item): boolean {
+function isFreeCast(item: Item): boolean {
   const [type, identifier] = item.system.sourceItem?.split(":") ?? [];
   if (!identifier) return false;
   if (item.system.method === "ritual") {
@@ -198,15 +199,16 @@ export function prepareCorruptionItem(item: Item): void {
   if (!isSupportedActor(item.actor)) return;
   for (const activity of item.system.activities ?? []) {
     const { consumption } = activity;
-    const isLegacyCast = legacyCast(activity);
-    const free = isLegacyCast && isFreeLegacyCast(item);
     const nativeSpell = item.type === "spell"
       ? consumption.targets.find(target => target.type === CORRUPTION_TARGET && target.target === "spell") : undefined;
+    const isLegacyCast = legacyCast(activity);
+    const isSpellCast = Boolean(nativeSpell) || isLegacyCast;
+    const free = isSpellCast && isFreeCast(item);
     // A native spell target takes precedence if an author replaces the old target but leaves the legacy one.
     let spellAdded = Boolean(nativeSpell);
     for (let index = 0; index < consumption.targets.length; index++) {
       const target = consumption.targets[index]!;
-      if (target !== nativeSpell && target.type === CORRUPTION_TARGET && target.target === "spell") {
+      if (target.type === CORRUPTION_TARGET && target.target === "spell" && (free || target !== nativeSpell)) {
         consumption.targets.splice(index--, 1);
         continue;
       }
@@ -226,7 +228,7 @@ export function prepareCorruptionItem(item: Item): void {
     }
 
     if (consumption.targets.some(target => target.type === CORRUPTION_TARGET)) bindActorLock(activity, item.actor);
-    if (!isLegacyCast && !nativeSpell) continue;
+    if (!isSpellCast) continue;
     const canScale = activity.canScale;
     consumption.spellSlot = false;
     Object.defineProperty(activity, "requiresSpellSlot", { configurable: true, get: () => false });
@@ -330,6 +332,7 @@ function createType(enabled: boolean, BasicRoll: RollConstructor, attempted: Wea
 function addFavoredOption(item: Item, options: ContextOption[]): void {
   const actor = item.actor;
   if (item.type !== "spell" || !isSupportedActor(actor) || !actor.isOwner || !canFavor(item, actor)) return;
+  if (isFreeCast(item)) return;
   if (!Array.from(item.system.activities ?? []).some(activity => legacyCast(activity)
     || activity.consumption.targets.some(target => target.type === CORRUPTION_TARGET && target.target === "spell"))) return;
   const cantrip = spellLevel(item) === 0;
@@ -395,7 +398,8 @@ export function installCorruptionActivities(enabled: boolean, wrapper?: Corrupti
       if (!actorDeltas.some(entry => entry.keyPath === path)) actorDeltas.push({ keyPath: path, delta });
       message.hasConsumption = true;
     }
-    notifyCorruptionChange(describeCorruptionChange(before, after));
+    void reportCorruptionChange(activity.actor,
+      describeCorruptionChange(before, after, hasEarthBound(activity.actor)), message.rollMode);
   });
   Hooks.on("dnd5e.getItemContextOptions", addFavoredOption);
   return true;

@@ -1,5 +1,13 @@
 {
   "ROSCORE": {
+    "Rules": {
+      "Ambrian": "Ambrian",
+      "Barbarian": "Barbarian",
+      "Concealed": "Concealed",
+      "Cumbersome": "Cumbersome",
+      "Noisy": "Noisy",
+      "Weighty": "Weighty"
+    },
     "Settings": {
       "Currency": {
         "Name": "Ruins of Symbaroum currency",
@@ -24,6 +32,7 @@
       "cp": { "Label": "Orteg", "Abbreviation": "or" }
     },
     "Corruption": {
+      "EarthBoundUnconscious": "Earth Bound: Unconscious",
       "Title": "Corruption",
       "Sheet": "Corruption: {total} / {threshold}",
       "Details": "Temporary: {temporary}; permanent: {permanent}; total: {total}; threshold: {threshold}. Stage: {stage}.",
@@ -43,6 +52,9 @@
       "Save": "Save",
       "Close": "Close",
       "Check": "Make a corruption check: roll a d20. On {target} or lower, consult the Marks of Corruption table.",
+      "CheckClear": "Corruption check. A mark occurs on {target} or lower. No mark.",
+      "CheckMark": "Corruption check. A mark occurs on {target} or lower. A mark was gained. Roll on the Marks of Corruption table.",
+      "MarksManual": "A mark was gained. Ask the GM to roll on the Marks of Corruption table.",
       "Overwhelmed": "Permanent corruption has exceeded the threshold. The GM decides how to handle the transformation.",
       "Invalid": "Use whole numbers. Corruption cannot be negative, and a base threshold override must be at least 2.",
       "SaveFailed": "Could not open or save the corruption tracker.",

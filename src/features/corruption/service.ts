@@ -20,13 +20,22 @@ export interface CorruptionActor {
   type: "character" | "npc";
   isOwner: boolean;
   limited?: boolean;
-  itemTypes?: Readonly<{ class?: readonly ClassItem[]; subclass?: readonly ClassItem[] }>;
+  itemTypes?: Readonly<{ class?: readonly ClassItem[]; subclass?: readonly ClassItem[]; feat?: readonly ClassItem[] }>;
   system: {
-    attributes?: { prof?: number; spellcasting?: string };
+    attributes?: { prof?: number; spellcasting?: string; hp?: {
+      value?: number; max?: number; tempmax?: number; effectiveMax?: number; damage?: number; pct?: number;
+    } };
     abilities?: Readonly<Record<string, { mod?: number }>>;
   };
   getFlag(scope: string, key: string): unknown;
   update(changes: Record<string, number | null>): Promise<unknown>;
+}
+
+export const EARTH_BOUND_FEATURE = "dwarf-earth-bound";
+
+export function hasEarthBound(actor: CorruptionActor): boolean {
+  return actor.type === "character"
+    && Boolean(actor.itemTypes?.feat?.some(({ system }) => system.identifier === EARTH_BOUND_FEATURE));
 }
 
 function isInteger(value: unknown): value is number {
@@ -117,10 +126,10 @@ export function prepareCorruptionChanges(
   return changes;
 }
 
-export function describeCorruptionChange(before: CorruptionState, state: CorruptionState): CorruptionUpdate {
+export function describeCorruptionChange(before: CorruptionState, state: CorruptionState, earthBound = false): CorruptionUpdate {
   return {
     state,
-    checkTarget: getCheckTarget(before, state),
+    checkTarget: earthBound ? null : getCheckTarget(before, state),
     becameOverwhelmed: before.stage !== "overwhelmed" && state.stage === "overwhelmed",
   };
 }
@@ -134,6 +143,6 @@ export async function setCorruption(
     const before = getCorruption(actor);
     const changes = prepareCorruptionChanges(before, patch);
     if (Object.keys(changes).length) await actor.update(changes);
-    return describeCorruptionChange(before, getCorruption(actor));
+    return describeCorruptionChange(before, getCorruption(actor), hasEarthBound(actor));
   });
 }

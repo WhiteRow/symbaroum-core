@@ -4,6 +4,7 @@ import {
   getCorruption, prepareCorruptionChanges, withCorruptionActorLock, type CorruptionActor,
 } from "../../features/corruption/service";
 import { chooseRestDice, formatRestPlan, restLabel, restTitle } from "../../features/resting/application";
+import { earthBoundRestHP } from "./earth-bound";
 import {
   planRest, REST_DURATION, type HitDiePool, type RestChoice, type RestRoll, type RestSnapshot, type RestType,
 } from "../../features/resting/calculations";
@@ -111,8 +112,10 @@ function stageRest(actor: RestActor, result: RestResult, config: RestConfig, cor
   const plan = planRest(config.type, snapshot, config.rosRest.choices);
   const corruption = corruptionEnabled
     ? prepareCorruptionChanges(getCorruption(actor), { temporary: plan.temporary }) : {};
+  const health = corruptionEnabled ? earthBoundRestHP(actor, plan.hp, plan.temporary, config.type === "extended")
+    : { plannedHP: plan.hp, finalHP: plan.hp };
 
-  if (plan.hp !== snapshot.hp) result.updateData[HP_VALUE] = plan.hp;
+  if (health.plannedHP !== snapshot.hp) result.updateData[HP_VALUE] = health.plannedHP;
   Object.assign(result.updateData, corruption);
   for (const [index, pool] of plan.pools.entries()) {
     if (pool.spent === snapshot.pools[index]?.spent) continue;
@@ -126,9 +129,10 @@ function stageRest(actor: RestActor, result: RestResult, config: RestConfig, cor
     else result.updateItems.push({ _id: pool.id, [CLASS_DICE_SPENT]: pool.spent });
   }
   result.rolls.push(...plan.rolls);
-  result.dhp = result.deltas.hitPoints = plan.recoveredHP;
+  const recoveredHP = health.finalHP - snapshot.hp;
+  result.dhp = result.deltas.hitPoints = recoveredHP;
   result.dhd = result.deltas.hitDice = plan.recoveredDice - plan.spentDice;
-  result.rosRestSummary = formatRestPlan(plan, corruptionEnabled);
+  result.rosRestSummary = formatRestPlan({ ...plan, recoveredHP }, corruptionEnabled);
 }
 
 function timed(minutes: number) {

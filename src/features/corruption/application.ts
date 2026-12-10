@@ -1,18 +1,12 @@
 import { logger } from "../../core/logger";
 import type { CorruptionRecord } from "./calculations";
-import { getCorruption, setCorruption, type CorruptionActor, type CorruptionUpdate } from "./service";
+import { reportCorruptionChange } from "./check";
+import { getCorruption, setCorruption, type CorruptionActor } from "./service";
 
 const I18N = "ROSCORE.Corruption";
 const MODULE_FORM_ID = "ros-core-corruption";
 const openEditors = new WeakSet<CorruptionActor>();
 const fields = ["temporary", "permanent", "thresholdBonus", "thresholdOverride"] as const;
-
-export function notifyCorruptionChange(result: CorruptionUpdate): void {
-  if (result.checkTarget !== null) {
-    ui.notifications?.warn(game.i18n.format(`${I18N}.Check`, { target: result.checkTarget }));
-  }
-  if (result.becameOverwhelmed) ui.notifications?.warn(game.i18n.localize(`${I18N}.Overwhelmed`));
-}
 
 export async function showCorruptionEditor(actor: CorruptionActor, sheetAllowsEdits = () => true): Promise<void> {
   if (actor.limited || openEditors.has(actor)) return;
@@ -43,7 +37,7 @@ export async function showCorruptionEditor(actor: CorruptionActor, sheetAllowsEd
         input.id = `${MODULE_FORM_ID}-${name}`;
         input.name = name;
         input.step = "1";
-        input.value = state[name]?.toString() ?? "";
+        input.defaultValue = state[name]?.toString() ?? "";
         input.required = name !== "thresholdOverride";
         if (name !== "thresholdBonus") input.min = name === "thresholdOverride" ? "2" : "0";
         if (name === "thresholdOverride") input.placeholder = game.i18n.localize(`${I18N}.Automatic`);
@@ -77,7 +71,7 @@ export async function showCorruptionEditor(actor: CorruptionActor, sheetAllowsEd
       else if (number !== null) patch[field] = number;
     }
 
-    notifyCorruptionChange(await setCorruption(actor, patch));
+    await reportCorruptionChange(actor, await setCorruption(actor, patch));
   } catch (error) {
     const message = game.i18n.localize(`${I18N}.${error instanceof RangeError ? "Invalid" : "SaveFailed"}`);
     ui.notifications?.error(message);

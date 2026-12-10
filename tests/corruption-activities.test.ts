@@ -4,6 +4,7 @@ import {
 } from "../src/integrations/dnd5e/corruption-activities";
 import { counterPath, getCorruption } from "../src/features/corruption/service";
 import { getFavoredLimit, getSpellCost } from "../src/features/corruption/spell-cost";
+import { mockCorruptionCheck } from "./helpers/corruption-check";
 
 type Activity = Parameters<CorruptionActivityHooks["dnd5e.activityConsumption"]>[0];
 type Usage = Parameters<Activity["consume"]>[0] & { consume?: boolean };
@@ -71,13 +72,16 @@ function setup(enabled = true) {
   });
   vi.stubGlobal("Hooks", { on: (hook: string, callback: CorruptionActivityHooks[keyof CorruptionActivityHooks]) =>
     callbacks.set(hook, callback) });
-  vi.stubGlobal("game", { i18n: { localize: (key: string) => key, format: (key: string) => key } });
+  const check = mockCorruptionCheck();
+  vi.stubGlobal("foundry", check);
+  vi.stubGlobal("game", { settings: { get: () => "public" },
+    i18n: { localize: (key: string) => key, format: (key: string) => key } });
   const warn = vi.fn();
   vi.stubGlobal("ui", { notifications: { warn } });
   const register = vi.fn();
   installCorruptionActivities(enabled, { register });
   const hook = <K extends keyof CorruptionActivityHooks>(key: K) => callbacks.get(key) as CorruptionActivityHooks[K];
-  return { types, roll, hook, warn, register };
+  return { types, roll, hook, warn, register, check };
 }
 
 function makeItem(
@@ -192,20 +196,37 @@ describe("corruption consumption for dnd5e", () => {
     expect(record).toEqual({ permanent: 0 });
   });
 
+  it.each([
+    ["ritual", "subclass:witch"], ["ritual", "feat:ros-feat-confessor"], ["atwill", "feat:ros-feat-mirage"],
+  ])("exempts native %s spells granted by %s", async (method, sourceItem) => {
+    const env = setup();
+    const { document, record } = actor();
+    const uses = { type: "itemUses", target: "", value: "1" };
+    const { item, activities: [cast] } = makeItem(env, document, { cast: [spellTarget, uses] }, { method, sourceItem });
+    prepareCorruptionItem(item);
+    expect(cast?.consumption.targets.map(target => target.toObject())).toEqual([uses]);
+    expect(cast?.consumption.spellSlot).toBe(false);
+    await cast!.consume({}, {});
+    expect(record).toEqual({});
+  });
+
   it("charges an upcast once, reports threshold crossing, and serializes overlapping uses", async () => {
     const env = setup();
     const { document, record } = actor({ level: 9 });
     await document.update({ [temporary]: 3 });
     const { item, activities: [activity] } = makeItem(env, document, { cast: [spellTarget] });
     prepareCorruptionItem(item);
-    const first: Message = {};
+    const first: Message = { rollMode: "gm" };
     const second: Message = {};
     await Promise.all([activity!.consume({ scaling: 2 }, first), activity!.consume({ scaling: 2 }, second)]);
     expect(record.temporary).toBe(15);
     expect(env.roll).toHaveBeenCalledTimes(2);
     expect(env.roll).toHaveBeenCalledWith("1d4 + 4", { delta: { keyPath: temporary } });
     expect(first.data?.system?.deltas?.actor).toEqual([{ keyPath: temporary, delta: 6 }]);
-    expect(env.warn).toHaveBeenCalledTimes(2);
+    expect(env.check.roll.mock.calls).toEqual(Array.from({ length: 2 }, () => ["1d20", { allowInteractive: false }]));
+    expect(env.check.postRoll).toHaveBeenNthCalledWith(1, expect.anything(), { messageMode: "gm" });
+    expect(env.check.postRoll).toHaveBeenNthCalledWith(2, expect.anything(), { messageMode: "public" });
+    expect(env.warn).not.toHaveBeenCalled();
   });
 
   it("uses old favored selections even when ros5e is not installed and lets the user change them", async () => {

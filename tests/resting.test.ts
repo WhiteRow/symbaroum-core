@@ -71,6 +71,13 @@ function result(data?: Partial<Result>): Result {
   };
 }
 
+function renderDialog(options: Dialog): HTMLDivElement {
+  const element = document.createElement("div");
+  element.innerHTML = options.content.innerHTML;
+  options.render?.(new Event("render"), { element });
+  return element;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -132,7 +139,8 @@ describe("Foundry rest integration", () => {
     const document = actor();
     const config: Config = { type: "short", autoHD: true };
     hook("dnd5e.preShortRest")(document, config);
-    input.mockImplementationOnce(async ({ content }) => {
+    input.mockImplementationOnce(async options => {
+      const content = renderDialog(options);
       content.querySelector<HTMLButtonElement>("button")!.click();
       await vi.waitFor(() => expect(content.textContent).toContain('"total":5'));
       return null;
@@ -149,12 +157,13 @@ describe("Foundry rest integration", () => {
     const document = actor();
     const config: Config = { type: "long" };
     hook("dnd5e.preLongRest")(document, config);
-    input.mockImplementationOnce(async ({ content, ok }) => {
+    input.mockImplementationOnce(async options => {
+      const content = renderDialog(options);
       const [heal, cleanse] = content.querySelectorAll("button");
       heal!.click();
       await vi.waitFor(() => expect(content.textContent).toContain('"total":5'));
       cleanse!.click();
-      return ok.callback(new Event("submit"), globalThis.document.createElement("button"));
+      return options.ok.callback(new Event("submit"), globalThis.document.createElement("button"));
     });
     Object.assign(config, await config.dialogClass!.configure(document, config));
     expect(config.recoverShortRestResources).toBe(true);

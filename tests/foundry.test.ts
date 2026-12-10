@@ -47,7 +47,12 @@ async function setup({ enabled = true, corruption = false, resting = false, debu
     long: { duration: { normal: 480 }, recoverHitDice: true, recoverHitPoints: true, recoverPeriods: ["lr", "sr"] },
   };
   const limitedUsePeriods = {};
-  vi.stubGlobal("CONFIG", { DND5E: { currencies, activityConsumptionTypes, restTypes, limitedUsePeriods },
+  const languages = { standard: { children: { common: "Common" } } };
+  const itemProperties = { mgc: { label: "Magical" } };
+  const validProperties = { equipment: new Set(["mgc"]) };
+  vi.stubGlobal("CONFIG", { DND5E: {
+    currencies, activityConsumptionTypes, restTypes, limitedUsePeriods, languages, itemProperties, validProperties,
+  },
     Dice: { BasicRoll: class {} } });
   vi.stubGlobal("Hooks", { once: vi.fn((name, hook) => lifecycle.set(name, hook)),
     on: vi.fn((name, hook) => renders.set(name, hook)) });
@@ -61,7 +66,8 @@ async function setup({ enabled = true, corruption = false, resting = false, debu
   expect(registerWrapper).not.toHaveBeenCalled();
   lifecycle.get("setup")?.();
   lifecycle.get("ready")?.();
-  return { currencies, activityConsumptionTypes, restTypes, limitedUsePeriods, renders, register, registerWrapper, warn, log };
+  return { currencies, activityConsumptionTypes, restTypes, limitedUsePeriods, languages, itemProperties, validProperties,
+    renders, register, registerWrapper, warn, log };
 }
 
 function form(html: string): HTMLFormElement {
@@ -76,6 +82,13 @@ afterEach(() => {
 });
 
 describe("Foundry lifecycle", () => {
+  it("registers the languages and armor properties used by the compendium", async () => {
+    const { languages, itemProperties, validProperties } = await setup({ language: ru });
+    expect(languages.standard.children).toMatchObject({ common: "Common", ambrian: "Амбрийский", barbarian: "Варварский" });
+    expect(itemProperties).toHaveProperty("cmb.label", "Громоздкий");
+    expect([...validProperties.equipment]).toEqual(["mgc", "con", "cmb", "noi", "wei"]);
+  });
+
   it("uses the same manifest ID to register settings, and enables debug per client", async () => {
     const { register, log } = await setup({ debug: true });
     expect(register).toHaveBeenCalledWith(manifest.id, "currency.enabled",
@@ -93,11 +106,13 @@ describe("Foundry lifecycle", () => {
     });
     expect(register).toHaveBeenCalledWith(manifest.id, "corruption.enabled",
       expect.objectContaining({ scope: "world", default: true, requiresReload: true }));
-    expect(registerWrapper).toHaveBeenCalledExactlyOnceWith(
+    expect(registerWrapper).toHaveBeenCalledWith(
       manifest.id, "dnd5e.documents.Item5e.prototype.prepareEmbeddedDocuments", expect.any(Function), "WRAPPER");
+    expect(registerWrapper).toHaveBeenCalledWith(
+      manifest.id, "dnd5e.documents.Actor5e.prototype.prepareData", expect.any(Function), "WRAPPER");
     expect(activityConsumptionTypes).toHaveProperty("rosCorruption");
     expect([...renders.keys()].filter(name => name.startsWith("render")))
-      .toEqual(["renderCharacterActorSheet", "renderNPCActorSheet"]);
+      .toEqual(["renderNPCActorSheet"]);
     expect(log).toHaveBeenCalledWith("[ros-core] ready",
       expect.objectContaining({ currencyActive: false, corruptionActive: true, corruptionActivitiesActive: true }));
   });
@@ -135,7 +150,7 @@ describe("Foundry lifecycle", () => {
     });
 
   it.each([
-    [{ enabled: false }, false], [{ legacy: true }, true], [{ version: "6.2.0" }, true],
+    [{ enabled: false }, false], [{ legacy: true }, true], [{ version: "6.0.6" }, true], [{ version: "6.2.0" }, true],
     [{ wrapperAvailable: false }, true],
   ] as const)("does not overrule native behavior with %j", async (options, warning) => {
     const { currencies, registerWrapper, renders, warn } = await setup(options);
